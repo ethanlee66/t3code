@@ -908,4 +908,136 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
         yield* h.assertClosed;
       }),
   );
+
+  it.effect.skipIf(windowsHost)(
+    "probes Antigravity usage limits via agy -p /usage with an isolated HOME",
+    () =>
+      Effect.gen(function* () {
+        const h = yield* makeHarness();
+        const acpDir = h.path.join(h.profileDirectory, "antigravity-acp");
+        yield* h.fs.makeDirectory(acpDir, { recursive: true });
+        yield* h.fs.writeFileString(
+          h.path.join(acpDir, "antigravity-oauth-token"),
+          JSON.stringify({
+            token: { access_token: "access-token", refresh_token: "refresh-token" },
+            id_token_email: "dev@example.com",
+          }),
+        );
+        yield* h.fs.writeFileString(
+          h.path.join(acpDir, "settings.json"),
+          JSON.stringify({ auth: { type: "oauth-personal" } }),
+        );
+
+        const usageResponse = JSON.stringify({
+          status: "SUCCESS",
+          command: {
+            name: "usage",
+            data: {
+              groups: [
+                {
+                  name: "Gemini Models",
+                  buckets: [
+                    {
+                      id: "gemini-weekly",
+                      window: "weekly",
+                      remaining_fraction: 0.8,
+                      reset_time: "2026-12-08T05:59:17Z",
+                    },
+                    {
+                      id: "gemini-5h",
+                      window: "5h",
+                      remaining_fraction: 0.9,
+                      reset_time: "2026-12-03T07:16:23Z",
+                    },
+                  ],
+                },
+                {
+                  name: "Claude and GPT models",
+                  buckets: [
+                    {
+                      id: "3p-weekly",
+                      window: "weekly",
+                      remaining_fraction: 1,
+                      reset_time: "1970-01-01T00:00:00Z",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        });
+        const directory = yield* h.fs.makeTempDirectoryScoped({ prefix: "t3-ag-usage-bin-" });
+        const executablePath = h.path.join(directory, "agy");
+        yield* h.fs.writeFileString(
+          executablePath,
+          [
+            "#!/bin/sh",
+            'if [ "$1" = "-p" ] && [ "$2" = "/usage" ] && [ "$3" = "--output-format" ] && [ "$4" = "json" ]; then',
+            '  test -f "$HOME/.gemini/antigravity-cli/antigravity-oauth-token" || exit 11',
+            '  test -f "$HOME/.gemini/antigravity-cli/settings.json" || exit 12',
+            `  printf '%s\\n' ${shellQuote(usageResponse)}`,
+            "  exit 0",
+            "fi",
+            `exec ${shellQuote(h.first.executablePath)} "$@"`,
+            "",
+          ].join("\n"),
+        );
+        yield* h.fs.chmod(executablePath, 0o755);
+        h.controls.selected = {
+          executablePath,
+          source: "managed",
+          version: "1.5.17",
+          managedVersionDirectory: directory,
+        };
+
+        const published = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const pull = yield* Stream.toPull(
+              h.instance.snapshot.streamChanges.pipe(
+                Stream.filter(
+                  (snapshot) =>
+                    snapshot.usageLimits !== undefined &&
+                    snapshot.usageLimits.unavailable === undefined,
+                ),
+              ),
+            );
+            yield* h.refresh();
+            const chunk = yield* pull;
+            return chunk[0];
+          }),
+        );
+        expect(published?.usageLimits?.windows).toEqual([
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Gemini · 5-hour",
+            usedPercent: expect.closeTo(10, 4),
+            resetsAt: "2026-12-03T07:16:23.000Z",
+            windowDurationMins: 5 * 60,
+          },
+          {
+            id: "3p-weekly",
+            kind: "weekly",
+            label: "Claude & GPT (shared) · Weekly",
+            usedPercent: 0,
+            windowDurationMins: 7 * 24 * 60,
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Gemini · Weekly",
+            usedPercent: expect.closeTo(20, 4),
+            resetsAt: "2026-12-08T05:59:17.000Z",
+            windowDurationMins: 7 * 24 * 60,
+          },
+        ]);
+        expect(published?.usageLimits?.credentialFingerprint).toMatch(/^[a-f0-9]{64}$/);
+        const usageLaunch = h.launches.find((launch) => launch.args[0] === "-p");
+        expect(usageLaunch).toBeDefined();
+        expect(usageLaunch?.extendEnv).toBe(false);
+        expect(usageLaunch?.credentialKeys).toEqual([]);
+        expect(usageLaunch?.environment.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
+        yield* h.assertClosed;
+      }),
+  );
 });
