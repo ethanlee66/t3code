@@ -70,10 +70,7 @@ function WeeklyLimitChip({
         render={
           <button
             type="button"
-            aria-label={gt("{provider} weekly limit: {percent}% left", {
-              provider: label,
-              percent: remaining,
-            })}
+            aria-label={gt`${{ provider: label }} weekly limit: ${{ percent: remaining }}% left`}
             onClick={onOpen}
             className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground tabular-nums transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
@@ -108,7 +105,7 @@ function WeeklyLimitDetails({
   const m = useMessages();
   return (
     <div className="flex flex-col gap-1 text-xs">
-      <span className="font-medium">{gt("{provider} weekly limits", { provider: label })}</span>
+      <span className="font-medium">{gt`${{ provider: label }} weekly limits`}</span>
       {summary.windows.map((window) => {
         const nextReset = window.resets[0]?.member.window;
         const resetsIn = nextReset ? formatResetsIn(nextReset, now, m) : null;
@@ -118,7 +115,7 @@ function WeeklyLimitDetails({
               <span className="text-muted-foreground">{window.label}</span>
             ) : null}
             <span>
-              {gt("{percent}% left", { percent: window.remainingPercent })}
+              {gt`${{ percent: window.remainingPercent }}% left`}
               {resetsIn ? ` · ${resetsIn}` : null}
             </span>
           </div>

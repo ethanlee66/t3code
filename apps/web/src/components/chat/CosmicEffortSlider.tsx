@@ -408,7 +408,7 @@ export function CosmicEffortSlider(props: {
                 <span className="truncate">{option.label}</span>
                 {option.isDefault ? (
                   <span className="sr-only">
-                    {gt("Default", { $context: "marks the default option" })}
+                    {gt({ context: "marks the default option" })`Default`}
                   </span>
                 ) : null}
               </>
