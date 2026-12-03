@@ -87,8 +87,8 @@ function ComposerTpsBadgeActive(props: {
   const formattedTps = formatLiveTps(snapshot.tps);
   const ariaLabel =
     snapshot.tps !== null
-      ? gt("Live speed: {tps} tokens per second", { tps: formattedTps })
-      : gt("Measuring token speed");
+      ? gt`Live speed: ${{ tps: formattedTps }} tokens per second`
+      : gt`Measuring token speed`;
 
   return (
     <Tooltip>
@@ -128,18 +128,14 @@ function ComposerTpsBadgeActive(props: {
         <div className="flex flex-col gap-0.5 text-xs">
           <span className="font-medium text-foreground">
             {snapshot.tps !== null
-              ? gt("Live output speed: {tps} tok/s", { tps: formattedTps })
-              : gt("Waiting for first token")}
+              ? gt`Live output speed: ${{ tps: formattedTps }} tok/s`
+              : gt`Waiting for first token`}
           </span>
           {snapshot.totalTokens > 0 ? (
             <span className="text-muted-foreground tabular-nums">
               {snapshot.source === "reported"
-                ? gt("{tokens} output tokens (reported)", {
-                    tokens: snapshot.totalTokens.toLocaleString(locale),
-                  })
-                : gt("~{tokens} output tokens (estimated)", {
-                    tokens: snapshot.totalTokens.toLocaleString(locale),
-                  })}
+                ? gt`${{ tokens: snapshot.totalTokens.toLocaleString(locale) }} output tokens (reported)`
+                : gt`~${{ tokens: snapshot.totalTokens.toLocaleString(locale) }} output tokens (estimated)`}
             </span>
           ) : null}
         </div>

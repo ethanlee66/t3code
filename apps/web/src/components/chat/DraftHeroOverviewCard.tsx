@@ -28,7 +28,7 @@ import { Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
-import { msg, T, useGT, useLocale, useMessages } from "gt-react";
+import { msg, type Msg, part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import { BarChart3Icon, ChevronDownIcon, ChevronUpIcon, CpuIcon, LayersIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -92,9 +92,9 @@ const TAB_OPTIONS: ReadonlyArray<{ readonly value: OverviewTab; readonly label: 
 
 const RANGE_OPTIONS: ReadonlyArray<{
   readonly value: WorkspaceUsageRange;
-  readonly label: string;
+  readonly label: string | Msg;
 }> = [
-  { value: "all", label: msg("All", { $context: "all time range" }) },
+  { value: "all", label: msg({ context: "all time range" })`All` },
   { value: "30d", label: msg("30 days") },
   { value: "7d", label: msg("7 days") },
 ];
@@ -191,19 +191,12 @@ function OverviewTabContent({
     ? resolveOverviewModelLabel(topModel.driver, topModel.model, providers)
     : "–";
   const topModelTooltip = topModel
-    ? gt("{model} · {tokens} tokens", {
-        model: topModel.model,
-        tokens: formatTokens(topModel.totalTokens),
-      })
+    ? gt`${{ model: topModel.model }} · ${{ tokens: formatTokens(topModel.totalTokens) }} tokens`
     : undefined;
   const cacheRateLabel = merged.cacheHitRate === null ? "–" : formatPercent(merged.cacheHitRate);
   const tokensTooltip =
     merged.totalTokens > 0
-      ? gt("Input {input} · Cached {cached} · Output {output}", {
-          input: formatTokens(merged.inputTokens),
-          cached: formatTokens(merged.cachedInputTokens),
-          output: formatTokens(merged.outputTokens),
-        })
+      ? gt`Input ${{ input: formatTokens(merged.inputTokens) }} · Cached ${{ cached: formatTokens(merged.cachedInputTokens) }} · Output ${{ output: formatTokens(merged.outputTokens) }}`
       : undefined;
   const cells = buildActivityHeatmapGrid(merged.daily, todayDay, HEATMAP_WEEKS);
 
@@ -216,38 +209,38 @@ function OverviewTabContent({
       ) : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <StatTile
-          label={gt("Sessions")}
+          label={gt`Sessions`}
           value={formatCount(merged.sessions, locale)}
           loading={isPending}
           refreshing={isRefreshing}
         />
         <StatTile
-          label={gt("Messages")}
+          label={gt`Messages`}
           value={formatCount(merged.messages, locale)}
           loading={isPending}
           refreshing={isRefreshing}
         />
         <StatTile
-          label={gt("Total tokens")}
+          label={gt`Total tokens`}
           value={formatTokens(merged.totalTokens)}
           loading={isPending}
           refreshing={isRefreshing}
           {...(tokensTooltip ? { tooltip: tokensTooltip } : {})}
         />
         <StatTile
-          label={gt("Active days")}
+          label={gt`Active days`}
           value={formatCount(merged.activeDays, locale)}
           loading={isPending}
           refreshing={isRefreshing}
         />
         <StatTile
-          label={gt("Cache hit rate")}
+          label={gt`Cache hit rate`}
           value={cacheRateLabel}
           loading={isPending}
           refreshing={isRefreshing}
         />
         <StatTile
-          label={gt("Most used model")}
+          label={gt`Most used model`}
           value={topModelLabel}
           loading={isPending}
           refreshing={isRefreshing}
@@ -259,7 +252,7 @@ function OverviewTabContent({
         <Skeleton className="h-[7.25rem] w-full" />
       ) : (
         <div
-          aria-label={gt("Recent 26-week activity heatmap")}
+          aria-label={gt`Recent 26-week activity heatmap`}
           className={cn(
             "grid grid-flow-col grid-cols-26 grid-rows-7 gap-0.5 transition-opacity sm:gap-0.75",
             isRefreshing && "opacity-70",
@@ -273,22 +266,14 @@ function OverviewTabContent({
                 key={cell.day}
                 render={
                   <span
-                    aria-label={gt("{date}: {tokens} tokens, {messages} messages", {
-                      date: formatDayShort(cell.day, locale),
-                      tokens: formatTokens(cell.totalTokens),
-                      messages: formatCount(cell.messages, locale),
-                    })}
+                    aria-label={gt`${{ date: formatDayShort(cell.day, locale) }}: ${{ tokens: formatTokens(cell.totalTokens) }} tokens, ${{ messages: formatCount(cell.messages, locale) }} messages`}
                     className={cn(
                       "block aspect-square w-full rounded-xs transition-colors",
                       heatmapCellClass(cell.level, false),
                     )}
                   />
                 }
-                label={gt("{date} · {tokens} tokens · {messages} messages", {
-                  date: formatDayShort(cell.day, locale),
-                  tokens: formatTokens(cell.totalTokens),
-                  messages: formatCount(cell.messages, locale),
-                })}
+                label={gt`${{ date: formatDayShort(cell.day, locale) }} · ${{ tokens: formatTokens(cell.totalTokens) }} tokens · ${{ messages: formatCount(cell.messages, locale) }} messages`}
               />
             ),
           )}
@@ -369,10 +354,13 @@ function ModelsTabContent({
                 )}
                 <span className="truncate font-medium text-foreground">{displayName}</span>
                 <span className="hidden shrink-0 text-muted-foreground tabular-nums sm:inline">
-                  {gt("{count, plural, one {{formatted} session} other {{formatted} sessions}}", {
-                    count: entry.sessions,
-                    formatted: formatCount(entry.sessions, locale),
-                  })}
+                  {gt`${plural(
+                    { count: entry.sessions },
+                    {
+                      one: part`${{ formatted: formatCount(entry.sessions, locale) }} session`,
+                      other: part`${{ formatted: formatCount(entry.sessions, locale) }} sessions`,
+                    },
+                  )}`}
                 </span>
               </div>
               <div className="flex shrink-0 items-baseline gap-2 tabular-nums">
@@ -398,11 +386,14 @@ function ModelsTabContent({
               </div>
               <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
                 {cacheRate
-                  ? gt("Cache {rate}", { rate: cacheRate })
-                  : gt("{count, plural, one {{formatted} turn} other {{formatted} turns}}", {
-                      count: entry.turns,
-                      formatted: formatCount(entry.turns, locale),
-                    })}
+                  ? gt`Cache ${{ rate: cacheRate }}`
+                  : gt`${plural(
+                      { count: entry.turns },
+                      {
+                        one: part`${{ formatted: formatCount(entry.turns, locale) }} turn`,
+                        other: part`${{ formatted: formatCount(entry.turns, locale) }} turns`,
+                      },
+                    )}`}
               </span>
             </div>
           </div>
@@ -484,7 +475,7 @@ function QuotaTabContent({ now }: { readonly now: number }) {
                       ) : null}
                     </div>
                     <span className="flex items-center gap-1.5 whitespace-nowrap text-foreground tabular-nums">
-                      <span>{gt("{remaining}%", { remaining: window.remainingPercent })}</span>
+                      <span>{gt`${{ remaining: window.remainingPercent }}%`}</span>
                       {window.pace ? <PaceIcon pace={window.pace} /> : null}
                       {resetsText ? (
                         <span className="text-2xs text-muted-foreground">{resetsText}</span>
@@ -518,7 +509,7 @@ function QuotaTabContent({ now }: { readonly now: number }) {
                       {account.label} · {window.label}
                     </span>
                     <span className="shrink-0 tabular-nums">
-                      {gt("{remaining}% left", { remaining })}
+                      {gt`${{ remaining }}% left`}
                       {resetsText ? ` · ${resetsText}` : ""}
                     </span>
                   </div>
@@ -664,12 +655,12 @@ export function DraftHeroOverviewCard({ draftId }: { readonly draftId: DraftId |
 
   return (
     <section
-      aria-label={gt("Workspace overview")}
+      aria-label={gt`Workspace overview`}
       className="pointer-events-auto w-full rounded-xl border border-border/75 bg-card/85 p-3 shadow-xs backdrop-blur-xs [@media(max-height:34rem)]:hidden"
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <ToggleGroup
-          aria-label={gt("Workspace overview tab")}
+          aria-label={gt`Workspace overview tab`}
           variant="segmented"
           value={[preferences.tab]}
           onValueChange={(next) => {
@@ -690,7 +681,7 @@ export function DraftHeroOverviewCard({ draftId }: { readonly draftId: DraftId |
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={gt("Refresh model quota")}
+                aria-label={gt`Refresh model quota`}
                 aria-busy={isRefreshingLimits}
                 disabled={isRefreshingLimits}
                 onClick={handleRefreshLimits}
@@ -710,7 +701,7 @@ export function DraftHeroOverviewCard({ draftId }: { readonly draftId: DraftId |
                 }}
               >
                 <SelectTrigger
-                  aria-label={gt("Filter by project")}
+                  aria-label={gt`Filter by project`}
                   size="compact"
                   variant="default"
                   className="w-auto min-w-24 max-w-36"
@@ -749,7 +740,7 @@ export function DraftHeroOverviewCard({ draftId }: { readonly draftId: DraftId |
               </Select>
 
               <ToggleGroup
-                aria-label={gt("Time range")}
+                aria-label={gt`Time range`}
                 variant="segmented"
                 value={[preferences.range]}
                 onValueChange={(next) => {
@@ -769,7 +760,7 @@ export function DraftHeroOverviewCard({ draftId }: { readonly draftId: DraftId |
           <Button
             size="icon-xs"
             variant="ghost-muted"
-            aria-label={gt("Hide overview")}
+            aria-label={gt`Hide overview`}
             onClick={() => setPreferences({ ...preferences, expanded: false })}
           >
             <ChevronUpIcon aria-hidden />
