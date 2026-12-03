@@ -130,6 +130,12 @@ describe("new thread model fallback", () => {
     ["cursor", ["autoPercentUsed"], "claude-opus-5-5", false, undefined, undefined],
     ["cursor", ["autoPercentUsed"], "composer-2.5", false, undefined, undefined],
     ["cursor", ["autoPercentUsed", "apiPercentUsed"], "composer-2.5", true, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "claude-opus-5-5", false, undefined, undefined],
+    ["antigravity", ["3p-weekly"], "claude-opus-5-5", true, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "antigravity-default", true, undefined, undefined],
+    ["antigravity", ["gemini-weekly"], "gemini-4-carbon-high", true, undefined, undefined],
+    ["antigravity", ["gemini-argon-weekly"], "gemini-4-carbon-high", false, undefined, undefined],
+    ["antigravity", ["gemini-argon-weekly"], "gemini-4-argon-high", true, undefined, undefined],
     ["codex", ["individual"], "gpt-5.5", true, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode/big-pickle", false, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode-go/big-pickle", true, undefined, undefined],
@@ -1239,6 +1245,27 @@ describe("pooled account columns", () => {
     expect(visible.map((window) => window.id)).toEqual(ids);
     expect(visible.map((window) => window.remainingPercent)).toEqual(remaining);
     expect(cursorUsageWindowDetails(ids.at(-1)!, pool)?.label).toBe(label);
+  });
+
+  it("orders Antigravity windows with Gemini families before shared 3P windows", () => {
+    const agAccount = {
+      ...account("ag", [
+        { ...weekly, id: "3p-weekly" },
+        { ...window, id: "3p-5h" },
+        { ...weekly, id: "gemini-carbon-weekly" },
+        { ...weekly, id: "gemini-weekly" },
+        { ...window, id: "gemini-5h" },
+      ]),
+      driver: ProviderDriverKind.make("antigravity"),
+    };
+    const pool = collectLimitPools([agAccount], now)[0]!;
+    expect(displayLimitWindows(pool).map((entry) => entry.id)).toEqual([
+      "gemini-5h",
+      "gemini-weekly",
+      "gemini-carbon-weekly",
+      "3p-5h",
+      "3p-weekly",
+    ]);
   });
 
   // regression: #20349 sessions stay visible while the weekly quota is exhausted
