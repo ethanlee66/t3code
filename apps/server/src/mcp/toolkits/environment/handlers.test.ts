@@ -348,3 +348,51 @@ it.effect("t3_mcp_server_update with projectId switches the environment's server
     ),
   );
 });
+
+it.effect("t3_mcp_server_update removes a server when server is omitted", () => {
+  let savedPatch: ServerSettingsPatch | undefined;
+  let savedProject: unknown;
+  return Effect.gen(function* () {
+    const toolkit = yield* EnvironmentToolkit;
+    const envResult = yield* toolkit
+      .handle("t3_mcp_server_update", { name: "docs" })
+      .pipe(Stream.unwrap, Stream.runCollect);
+    expect(savedPatch).toEqual({ mcpServers: { docs: null } });
+    expect(envResult.at(-1)?.result).toEqual({ servers: {} });
+
+    const projectResult = yield* toolkit
+      .handle("t3_mcp_server_update", { projectId, name: "docs" })
+      .pipe(Stream.unwrap, Stream.runCollect);
+    expect(savedProject).toEqual([projectId, "docs", null]);
+    expect(projectResult.at(-1)?.result).toEqual({ servers: {} });
+  }).pipe(
+    Effect.provide(
+      McpToolAccess.HandlersLayer.layer(EnvironmentHandlers.layer).pipe(
+        Layer.provideMerge(
+          layerEnvironment({
+            getThreadShell: () => Effect.succeed(liveThreadShell(threadId)),
+            settings: {
+              ...DEFAULT_SERVER_SETTINGS,
+              mcpServers: {
+                docs: {
+                  enabled: true,
+                  transport: { type: "stdio", command: "docs-mcp", args: [], env: [] },
+                },
+              },
+            },
+            updateSettings: (patch) =>
+              Effect.sync(() => {
+                savedPatch = patch;
+                return DEFAULT_SERVER_SETTINGS;
+              }),
+            updateProjectMcpServer: (id, name, server) =>
+              Effect.sync(() => {
+                savedProject = [id, name, server];
+                return DEFAULT_SERVER_SETTINGS;
+              }),
+          }),
+        ),
+      ),
+    ),
+  );
+});
