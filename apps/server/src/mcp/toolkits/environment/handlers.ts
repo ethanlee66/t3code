@@ -333,7 +333,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
         if (projectId !== undefined) {
           yield* requireProject(projectId);
           const entry =
-            server === null
+            server === undefined
               ? null
               : yield* projectServerEntry(
                   server,
@@ -347,7 +347,7 @@ export const layer = McpToolAccess.toLayer(EnvironmentToolkit, {
           return mcpServersView(saved.projectSettingsOverrides[projectId]?.mcpServers ?? {});
         }
         const config =
-          server === null
+          server === undefined
             ? null
             : yield* mcpServerConfig(server, current.mcpServers[name], caller?.projectId);
         const patch: { readonly [key in McpServerName]: McpServerConfig | null } = {

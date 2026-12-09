@@ -114,6 +114,23 @@ const toolHandlerServices = Layer.mergeAll(
 
 const utf8Bytes = (text: string) => Buffer.byteLength(text, "utf8");
 
+const jsonSchemaDepth = (value: unknown, depth = 0): number => {
+  if (Array.isArray(value)) {
+    return value.length === 0
+      ? depth + 1
+      : Math.max(...value.map((item) => jsonSchemaDepth(item, depth + 1)));
+  }
+  if (value !== null && typeof value === "object") {
+    const values = Object.values(value);
+    return values.length === 0
+      ? depth + 1
+      : Math.max(...values.map((entry) => jsonSchemaDepth(entry, depth + 1)));
+  }
+  return depth;
+};
+
+const MAX_TOOL_SCHEMA_NESTING_DEPTH = 12;
+
 const claudeSystemAppend = () => {
   const { systemPrompt } = makeClaudeQueryOptions({
     modelSelection: {
@@ -193,5 +210,16 @@ it.effect("agent context matches the committed budget", () =>
       measured,
       "Set agentContextBudget.json to the measured values. Before you cut text to fit, run the evals that cover it (evals/README.md).",
     ).toEqual(budget);
+  }).pipe(Effect.provide(layerAdvertisedTools)),
+);
+
+// OpenAI-compatible gateways reject tool parameter schemas nested deeper than 12 levels.
+it.effect("all advertised MCP tool input schemas stay within the 12-level nesting limit", () =>
+  Effect.gen(function* () {
+    const mcp = yield* McpServer.McpServer;
+    const tooDeep = mcp.tools
+      .map(({ tool }) => ({ name: tool.name, depth: jsonSchemaDepth(tool.inputSchema) }))
+      .filter(({ depth }) => depth > MAX_TOOL_SCHEMA_NESTING_DEPTH);
+    expect(tooDeep).toEqual([]);
   }).pipe(Effect.provide(layerAdvertisedTools)),
 );

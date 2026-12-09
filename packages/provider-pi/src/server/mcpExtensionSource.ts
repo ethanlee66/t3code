@@ -14,7 +14,7 @@ export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
 export const PI_FILE_CHANGE_TOOLS = ["edit", "write"] as const;
 
 export const PI_T3_MCP_EXTENSION_SOURCE = `\
-import { stripFrontmatter, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { stripFrontmatter, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -520,25 +520,20 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   // mcp.json configures it; retry a failed connection at session_start.
   await ensureStarted().catch(() => undefined);
 
-  const reconcileDiscovery = (ctx: Pick<ExtensionContext, "model">) => {
+  const reconcileDiscovery = () => {
     if (!supportsExposure) return;
     // A disabled or replaced search builtin cannot discover deferred tools.
     const hasToolSearch = hasBuiltinToolSearch();
     const exposureChanged = deferOptionalTools !== hasToolSearch;
     deferOptionalTools = hasToolSearch;
     if (exposureChanged) registerTools();
-    // Completion gateways can silently drop calls to undeclared tools named
-    // in history or guidance. Eagerly load T3 schemas, including after tree
-    // restores, while retaining deferred exposure for Pi's allowlist rules.
-    // Pi still applies --tools/--exclude-tools to this active loadout.
-    const eagerSchemas = ctx.model?.api === "openai-completions";
-    const required = [
-      ...(hasToolSearch ? ["tool_search"] : []),
-      ...(eagerSchemas ? catalog.map((tool) => "mcp__t3-code__" + tool.name) : []),
-    ];
-    const current = pi.getActiveTools();
-    const missing = required.filter((name) => !current.includes(name));
-    if (missing.length > 0) pi.setActiveTools([...current, ...missing]);
+    // Keep tool_search active so deferred T3 tools stay discoverable on demand
+    // across all model APIs (including openai-completions gateways that reject
+    // large or deeply nested eager tool lists). Pi still applies --tools/--exclude-tools.
+    if (hasToolSearch) {
+      const current = pi.getActiveTools();
+      if (!current.includes("tool_search")) pi.setActiveTools([...current, "tool_search"]);
+    }
     // An alias is callable only while active, and Pi records every active
     // declaration in the transcript, hidden or not. Calls to the alias of an
     // active public tool are renamed at message_end instead. Once tool_search
@@ -550,7 +545,7 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
       .filter((tool) => registered.has(ALIAS_PREFIX + tool.name) &&
         followsPublicTool(tool.name, registered, loaded) &&
         (!loaded.includes("mcp__t3-code__" + tool.name) ||
-          (!eagerSchemas && isDeferred(tool.name) && loaded.includes(ALIAS_PREFIX + tool.name))))
+          (isDeferred(tool.name) && loaded.includes(ALIAS_PREFIX + tool.name))))
       .map((tool) => ALIAS_PREFIX + tool.name);
     const kept = loaded.filter((name) => !name.startsWith(ALIAS_PREFIX) || aliases.includes(name));
     const added = aliases.filter((name) => !loaded.includes(name));
@@ -574,10 +569,10 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   });
 
   // Tree navigation restores its saved loadout after session_start.
-  pi.on("session_tree", (_event, ctx) => reconcileDiscovery(ctx));
-  pi.on("model_select", (_event, ctx) => reconcileDiscovery(ctx));
+  pi.on("session_tree", reconcileDiscovery);
+  pi.on("model_select", reconcileDiscovery);
   pi.on("session_start", async (_event, ctx) => {
-    reconcileDiscovery(ctx);
+    reconcileDiscovery();
     try {
       await ensureStarted();
     } catch (error) {
@@ -587,8 +582,8 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
   });
 
   // Keep guidance in the system prompt so leading slash commands still expand.
-  pi.on("before_agent_start", (event, ctx) => {
-    reconcileDiscovery(ctx);
+  pi.on("before_agent_start", (event) => {
+    reconcileDiscovery();
     const instructions = ORCHESTRATION_INSTRUCTIONS + "\\n\\n" + PULL_REQUEST_LINKING_INSTRUCTIONS;
     const sections = event.systemPromptOptions?.sections;
     if (sections && typeof sections === "object" && event.systemPromptOptions?.forceSystemPrompt === undefined) {
